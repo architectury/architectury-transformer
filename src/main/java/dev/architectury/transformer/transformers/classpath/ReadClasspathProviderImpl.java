@@ -55,9 +55,9 @@ public class ReadClasspathProviderImpl implements ReadClasspathProvider {
         synchronized (this) {
             if (classpaths == null) {
                 map.clear();
+                ExecutorService threadPool = Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors());
                 try {
                     Transform.logTime(() -> {
-                        ExecutorService threadPool = Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors());
                         List<CompletableFuture<List<Map.Entry<String, byte[]>>>> futures = new ArrayList<>();
                         List<Closeable> fsToClose = Collections.synchronizedList(new ArrayList<>());
                         
@@ -77,7 +77,6 @@ public class ReadClasspathProviderImpl implements ReadClasspathProvider {
                         classpaths = bytes.stream().peek(entry -> {
                             map.put(Transform.trimLeadingSlash(entry.getKey()), i[0]++);
                         }).map(Map.Entry::getValue).toArray(byte[][]::new);
-                        threadPool.awaitTermination(0, TimeUnit.SECONDS);
                         
                         for (Closeable system : fsToClose) {
                             system.close();
@@ -85,6 +84,8 @@ public class ReadClasspathProviderImpl implements ReadClasspathProvider {
                     }, "Read classpath");
                 } catch (Exception e) {
                     throw new RuntimeException(e);
+                } finally {
+                    threadPool.shutdownNow();
                 }
             }
             

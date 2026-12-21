@@ -137,7 +137,6 @@ public class TransformerRuntime {
                 }
             }
         }
-        List<Map.Entry<Path, PathWithTransformersEntry>> tmpJars = new ArrayList<>();
         classpathProvider = ReadClasspathProvider.of(ClasspathProvider.fromProperties().filter(path -> {
             File file = path.toFile().getAbsoluteFile();
             for (PathWithTransformersEntry path1 : toTransform) {
@@ -147,7 +146,14 @@ public class TransformerRuntime {
             }
             return true;
         }));
-        doInstrumentationStuff();
+        try (Closeable instrumentation = installTransformer()) {
+            launch(argsList, toTransform, debugOuts);
+        }
+    }
+
+    private static void launch(List<String> argsList, List<PathWithTransformersEntry> toTransform,
+                               Map<Path, DirectoryFileAccess> debugOuts) throws Throwable {
+        List<Map.Entry<Path, PathWithTransformersEntry>> tmpJars = new ArrayList<>();
         for (PathWithTransformersEntry entry : toTransform) {
             Map<String, String> classRedefineCache = new HashMap<>();
             DirectoryFileAccess debugOut = debugOuts.get(entry.getPath());
@@ -321,7 +327,7 @@ public class TransformerRuntime {
         properties.forEach((o, o2) -> System.setProperty((String) o, (String) o2));
     }
     
-    private static void doInstrumentationStuff() {
+    private static Closeable installTransformer() {
         boolean prepare = true;
         TransformHandler handler;
         try {
@@ -335,7 +341,12 @@ public class TransformerRuntime {
             throw new RuntimeException(e);
         }
         Instrumentation instrumentation = TransformerAgent.getInstrumentation();
-        instrumentation.addTransformer(new ClassTransformerFileAccess(handler, CLASSES_TO_TRANSFORM::get), instrumentation.isRedefineClassesSupported());
+        ClassTransformerFileAccess transformer = new ClassTransformerFileAccess(handler, CLASSES_TO_TRANSFORM::get);
+        instrumentation.addTransformer(transformer, instrumentation.isRedefineClassesSupported());
+        return () -> {
+            instrumentation.removeTransformer(transformer);
+            handler.close();
+        };
     }
     
     private static Consumer<URL> populateAddUrl() {
