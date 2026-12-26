@@ -226,6 +226,11 @@ public class TransformerRuntime {
         handle.invokeExact((String[]) argsList.toArray(new String[0]));
     }
     
+    private static String getPackageName(String classPath) {
+        int lastSlash = classPath.lastIndexOf('/');
+        return lastSlash < 0 ? "" : classPath.substring(0, lastSlash).replace('/', '.');
+    }
+
     private static void removeDuplicates(List<String> cpList, List<Map.Entry<Path, PathWithTransformersEntry>> tmpJars) throws IOException {
         List<Set<String>> tmpModules = new ArrayList<>();
         for (Map.Entry<Path, PathWithTransformersEntry> tmpJar : tmpJars) {
@@ -233,10 +238,10 @@ public class TransformerRuntime {
                 Set<String> modules = new HashSet<>();
                 og.handle(path -> {
                     if (path.endsWith(".class")) {
-                        String sanitized = path.replace(File.separatorChar, '/');
+                        String sanitized = Transform.trimLeadingSlash(path.replace(File.separatorChar, '/'));
                         
                         // Get package name, i.e. "dev/architectury/transformer/TransformerRuntime.class" -> "dev.architectury.transformer"
-                        String packageName = Transform.trimLeadingSlash(sanitized).substring(0, Transform.trimLeadingSlash(sanitized).lastIndexOf('/')).replace('/', '.');
+                        String packageName = getPackageName(sanitized);
                         modules.add(packageName);
                     }
                 });
@@ -255,7 +260,7 @@ public class TransformerRuntime {
                             String relative = Transform.trimLeadingSlash(cpPath.relativize(Paths.get(path)).toString().replace(File.separatorChar, '/'));
                             if (relative.endsWith(".class")) {
                                 // Get package name, i.e. "dev/architectury/transformer/TransformerRuntime.class" -> "dev.architectury.transformer"
-                                String packageName = relative.substring(0, relative.lastIndexOf('/')).replace('/', '.');
+                                String packageName = getPackageName(relative);
                                 modules.add(packageName);
                             }
                         });
